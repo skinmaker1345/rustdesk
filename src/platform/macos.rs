@@ -154,11 +154,14 @@ extern "C" {
     fn TISSelectInputSource(input_source: *mut c_void) -> i32;
     static kTISPropertyInputSourceIsSelectCapable: *const c_void;
     static kTISPropertyInputSourceIsSelected: *const c_void;
+    static kTISPropertyInputSourceCategory: *const c_void;
+    static kTISCategoryKeyboardInputSource: *const c_void;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
     fn CFBooleanGetValue(boolean: *const c_void) -> u8;
+    fn CFEqual(cf1: *const c_void, cf2: *const c_void) -> u8;
     fn CFRetain(cf: *const c_void) -> *const c_void;
 }
 
@@ -177,6 +180,12 @@ pub fn select_next_input_source() -> ResultType<()> {
         let mut selected_index = None;
         for index in 0..CFArrayGetCount(input_sources) {
             let source = CFArrayGetValueAtIndex(input_sources, index) as *mut c_void;
+            // Palettes such as the emoji & symbols viewer are select-capable and always report
+            // selected, which would make the cycle stop on them instead of a keyboard layout.
+            let category = TISGetInputSourceProperty(source, kTISPropertyInputSourceCategory);
+            if category.is_null() || CFEqual(category, kTISCategoryKeyboardInputSource) == 0 {
+                continue;
+            }
             let selectable =
                 TISGetInputSourceProperty(source, kTISPropertyInputSourceIsSelectCapable);
             if selectable.is_null() || CFBooleanGetValue(selectable) == 0 {
